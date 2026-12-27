@@ -68,6 +68,17 @@ export class ListOrdersQueryDto {
 
   @ApiPropertyOptional({
     description:
+      'Фільтр за реєстром — ref з GET /scan-sheets, або "none" для замовлень поза реєстрами',
+  })
+  @IsOptional()
+  @Matches(
+    /^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/,
+    { message: 'scanSheetRef має бути валідним ref або значенням "none"' },
+  )
+  scanSheetRef?: string;
+
+  @ApiPropertyOptional({
+    description:
       'Пошук за номером накладної або ПІБ отримувача (без урахування регістру; кілька слів — усі мають знайтись)',
   })
   @IsOptional()

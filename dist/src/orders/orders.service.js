@@ -324,7 +324,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
                     }
                     : { shipmentStatusId: query.shipmentStatusId }),
             }),
-            ...(0, order_search_1.buildOrderSearchFilter)(query.search),
+            ...this.combineAndFilters(query),
         };
         const [orders, total] = await Promise.all([
             this.prisma.order.findMany({
@@ -339,6 +339,24 @@ let OrdersService = OrdersService_1 = class OrdersService {
             items: orders.map((order) => this.toResponseDto(order)),
             total,
         };
+    }
+    combineAndFilters({ search, scanSheetRef }) {
+        const conditions = [
+            ...((0, order_search_1.buildOrderSearchFilter)(search).AND ?? []),
+            ...(scanSheetRef
+                ? [
+                    scanSheetRef === 'none'
+                        ? {
+                            OR: [
+                                { scanSheetRef: null },
+                                { scanSheetRef: { isSet: false } },
+                            ],
+                        }
+                        : { scanSheetRef },
+                ]
+                : []),
+        ];
+        return conditions.length > 0 ? { AND: conditions } : {};
     }
     async findOne(id) {
         const order = await this.findOrThrow(id);
@@ -382,6 +400,20 @@ let OrdersService = OrdersService_1 = class OrdersService {
             data: { shipmentStatusId: shipmentStatus?.id ?? order.shipmentStatusId },
         });
         return this.toResponseDto(updated);
+    }
+    async getLabel(id) {
+        const order = await this.findOrThrow(id);
+        if (!order.npWaybillNumber) {
+            throw new common_1.BadRequestException('This order has no Nova Poshta waybill to print a label for');
+        }
+        const sender = await this.prisma.sender.findUnique({
+            where: { id: order.senderId },
+        });
+        if (!sender) {
+            throw new common_1.BadRequestException('Sender for this order no longer exists');
+        }
+        const apiKey = this.encryption.decrypt(sender.apiKey);
+        return this.novaPoshta.getWaybillLabel(apiKey, order.npWaybillNumber);
     }
     async syncAllStatuses() {
         const orders = await this.prisma.order.findMany({
@@ -649,6 +681,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
             },
             npWaybillNumber: order.npWaybillNumber,
             npWaybillRef: order.npWaybillRef,
+            scanSheetRef: order.scanSheetRef,
             shipmentStatusId: order.shipmentStatusId,
             isPacked: order.isPacked,
             isOutOfStock: order.isOutOfStock,

@@ -22,6 +22,7 @@ class ListOrdersQueryDto {
     productTypeId;
     senderId;
     shipmentStatusId;
+    scanSheetRef;
     search;
 }
 exports.ListOrdersQueryDto = ListOrdersQueryDto;
@@ -80,6 +81,14 @@ __decorate([
     }),
     __metadata("design:type", String)
 ], ListOrdersQueryDto.prototype, "shipmentStatusId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({
+        description: 'Фільтр за реєстром — ref з GET /scan-sheets, або "none" для замовлень поза реєстрами',
+    }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.Matches)(/^(none|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/, { message: 'scanSheetRef має бути валідним ref або значенням "none"' }),
+    __metadata("design:type", String)
+], ListOrdersQueryDto.prototype, "scanSheetRef", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({
         description: 'Пошук за номером накладної або ПІБ отримувача (без урахування регістру; кілька слів — усі мають знайтись)',

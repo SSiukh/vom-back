@@ -43,6 +43,13 @@ export class OrderResponseDto {
   @ApiProperty({ nullable: true })
   npWaybillRef: string | null;
 
+  @ApiProperty({
+    nullable: true,
+    description:
+      'Ідентифікатор реєстру Нової Пошти, до якого входить замовлення',
+  })
+  scanSheetRef: string | null;
+
   @ApiProperty({ nullable: true })
   shipmentStatusId: string | null;
 

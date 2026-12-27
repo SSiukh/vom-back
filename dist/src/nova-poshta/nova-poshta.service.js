@@ -10,6 +10,10 @@ exports.NovaPoshtaService = void 0;
 exports.formatNovaPoshtaDate = formatNovaPoshtaDate;
 const common_1 = require("@nestjs/common");
 const NOVA_POSHTA_API_URL = 'https://api.novaposhta.ua/v2.0/json/';
+const NOVA_POSHTA_LABEL_URL = 'https://my.novaposhta.ua/orders/printMarking100x100';
+const NOVA_POSHTA_SCAN_SHEET_PRINT_URL = 'https://my.novaposhta.ua/scanSheet/printScanSheet';
+const SCAN_SHEET_MODEL = 'ScanSheetGeneral';
+const SCAN_SHEET_NOT_FOUND_MESSAGE = 'ScanSheet not found';
 const POSTOMAT_WAREHOUSE_TYPE_DESCRIPTION = 'Поштомат';
 function formatNovaPoshtaDate(date) {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -136,6 +140,84 @@ let NovaPoshtaService = class NovaPoshtaService {
             DocumentRefs: [waybillRef],
         });
     }
+    async getWaybillLabel(apiKey, waybillNumber) {
+        return this.fetchPdf(`${NOVA_POSHTA_LABEL_URL}/orders[]/${encodeURIComponent(waybillNumber)}` +
+            `/type/pdf/apiKey/${encodeURIComponent(apiKey)}`, 'label for this waybill');
+    }
+    async createScanSheet(apiKey, documentRefs) {
+        const [result] = await this.callMethod(apiKey, SCAN_SHEET_MODEL, 'insertDocuments', { DocumentRefs: documentRefs, Date: formatNovaPoshtaDate(new Date()) });
+        if (!result) {
+            throw new common_1.BadRequestException('Nova Poshta did not return a scan sheet');
+        }
+        const errors = this.toErrorMessages([
+            ...(result.Errors ?? []),
+            ...(result.Data?.Errors ?? []),
+            ...(result.Warnings ?? []),
+            ...(result.Data?.Warnings ?? []),
+        ]);
+        const succeeded = [
+            ...(result.Success ?? []),
+            ...(result.Data?.Success ?? []),
+        ].map((document) => document.Ref);
+        if (!result.Ref) {
+            throw new common_1.BadRequestException(errors[0] ?? 'Nova Poshta did not create a scan sheet');
+        }
+        return {
+            ref: result.Ref,
+            number: result.Number,
+            addedDocumentRefs: succeeded.length === 0 && errors.length === 0
+                ? documentRefs
+                : succeeded,
+            errors,
+        };
+    }
+    async getScanSheets(apiKey) {
+        const scanSheets = await this.callMethod(apiKey, SCAN_SHEET_MODEL, 'getScanSheetList', {});
+        return scanSheets.map((scanSheet) => ({
+            ref: scanSheet.Ref,
+            number: scanSheet.Number,
+            dateTime: scanSheet.DateTime,
+            count: Number(scanSheet.Count ?? 0),
+            printed: scanSheet.Printed === '1',
+        }));
+    }
+    async scanSheetExists(apiKey, ref, counterpartyRef) {
+        try {
+            await this.callMethod(apiKey, SCAN_SHEET_MODEL, 'getScanSheet', {
+                Ref: ref,
+                CounterpartyRef: counterpartyRef,
+            });
+        }
+        catch (error) {
+            if (error instanceof common_1.BadRequestException &&
+                error.message === SCAN_SHEET_NOT_FOUND_MESSAGE) {
+                return false;
+            }
+            throw error;
+        }
+        return true;
+    }
+    async removeScanSheetDocuments(apiKey, ref, documentRefs) {
+        const [result] = await this.callMethod(apiKey, SCAN_SHEET_MODEL, 'removeDocuments', {
+            Ref: ref,
+            DocumentRefs: documentRefs,
+        });
+        return {
+            removedDocumentRefs: (result?.DocumentRefs?.Success ?? []).map((document) => document.Ref),
+            errors: this.toErrorMessages(result?.DocumentRefs?.Errors ?? []),
+        };
+    }
+    async deleteScanSheet(apiKey, ref) {
+        const results = await this.callMethod(apiKey, SCAN_SHEET_MODEL, 'deleteScanSheet', { ScanSheetRefs: [ref] });
+        const failure = results.find((result) => result.Error);
+        if (failure) {
+            throw new common_1.BadRequestException(failure.Error);
+        }
+    }
+    async getScanSheetPdf(apiKey, ref) {
+        return this.fetchPdf(`${NOVA_POSHTA_SCAN_SHEET_PRINT_URL}/refs[]/${encodeURIComponent(ref)}` +
+            `/type/pdf/apiKey/${encodeURIComponent(apiKey)}`, 'PDF for this scan sheet');
+    }
     async getShipmentStatus(apiKey, waybillNumber) {
         const [result] = await this.callMethod(apiKey, 'TrackingDocument', 'getStatusDocuments', {
             Documents: [{ DocumentNumber: waybillNumber }],
@@ -156,6 +238,26 @@ let NovaPoshtaService = class NovaPoshtaService {
             statusCode: result.StatusCode,
             status: result.Status,
         }));
+    }
+    async fetchPdf(url, subject) {
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new common_1.BadGatewayException('Nova Poshta print service request failed');
+        }
+        const contentType = response.headers.get('content-type') ?? '';
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (!contentType.includes('application/pdf') || buffer.length === 0) {
+            throw new common_1.BadGatewayException(`Nova Poshta did not return a ${subject}`);
+        }
+        return buffer;
+    }
+    toErrorMessages(errors) {
+        return errors.map((error) => {
+            if (typeof error === 'string') {
+                return error;
+            }
+            return [error.Number, error.Error].filter(Boolean).join(': ');
+        });
     }
     buildDimensions(cargoType) {
         if (cargoType === 'Documents') {

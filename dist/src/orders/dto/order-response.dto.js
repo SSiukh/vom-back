@@ -28,6 +28,7 @@ class OrderResponseDto {
     deliveryDetails;
     npWaybillNumber;
     npWaybillRef;
+    scanSheetRef;
     shipmentStatusId;
     isPacked;
     isOutOfStock;
@@ -88,6 +89,13 @@ __decorate([
     (0, swagger_1.ApiProperty)({ nullable: true }),
     __metadata("design:type", Object)
 ], OrderResponseDto.prototype, "npWaybillRef", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({
+        nullable: true,
+        description: 'Ідентифікатор реєстру Нової Пошти, до якого входить замовлення',
+    }),
+    __metadata("design:type", Object)
+], OrderResponseDto.prototype, "scanSheetRef", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)({ nullable: true }),
     __metadata("design:type", Object)

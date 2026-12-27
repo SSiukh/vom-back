@@ -279,6 +279,41 @@ describe('OrdersService', () => {
       );
     });
 
+    it('filters by scan sheet ref', async () => {
+      prisma.order.findMany.mockResolvedValue([]);
+      prisma.order.count.mockResolvedValue(0);
+
+      await service.findAll(1, 10, { scanSheetRef: 'sheet' });
+
+      expect(prisma.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { AND: [{ scanSheetRef: 'sheet' }] },
+        }),
+      );
+    });
+
+    it('matches orders outside scan sheets, including ones without the field', async () => {
+      prisma.order.findMany.mockResolvedValue([]);
+      prisma.order.count.mockResolvedValue(0);
+
+      await service.findAll(1, 10, { scanSheetRef: 'none' });
+
+      expect(prisma.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              {
+                OR: [
+                  { scanSheetRef: null },
+                  { scanSheetRef: { isSet: false } },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+    });
+
     it('applies the search filter across waybill number and recipient name parts', async () => {
       await service.findAll(1, 10, { search: 'Іваненко Іван' });
 

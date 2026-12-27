@@ -1,3 +1,4 @@
+import { StreamableFile } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
@@ -15,6 +16,7 @@ export declare class OrdersController {
     syncAllStatuses(): Promise<BulkSyncStatusResponseDto>;
     update(id: string, dto: UpdateOrderDto): Promise<OrderResponseDto>;
     syncStatus(id: string): Promise<OrderResponseDto>;
+    getLabel(id: string): Promise<StreamableFile>;
     setStatusFlags(id: string, dto: SetOrderStatusFlagsDto): Promise<OrderResponseDto>;
     remove(id: string): Promise<void>;
 }

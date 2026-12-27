@@ -31,7 +31,7 @@ is the exhaustive per-endpoint reference it points to.
 
 | Variable | Used by | Notes |
 |---|---|---|
-| `DATABASE_URL` | Prisma | MongoDB Atlas connection string |
+| `DATABASE_URL` | Prisma | MongoDB Atlas connection string; e2e tests override it with a local database |
 | `JWT_SECRET` | Auth | Fails fast at boot if unset |
 | `ENCRYPTION_KEY` | `EncryptionService` | 64-char hex (32 bytes), AES-256-GCM — encrypts `Sender.apiKey`, `User.twoFaSecret` at rest |
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | Products photo upload | |
@@ -49,6 +49,18 @@ npm test                 # unit tests
 npm run test:e2e         # e2e tests (needs NODE_OPTIONS=--experimental-vm-modules, already in the script)
 ```
 
+E2e tests never use the `.env` database: `test/support/e2e-database.ts` points
+them at a local MongoDB replica set on `127.0.0.1:27027`. Run them on Node 22
+(Node 18 segfaults). First-time setup:
+
+```
+docker run -d --name vom-back-e2e-mongo -p 127.0.0.1:27027:27017 mongo:4.4 --replSet rs0 --bind_ip_all
+docker exec vom-back-e2e-mongo mongo --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+export DATABASE_URL='mongodb://127.0.0.1:27027/vom-back-e2e?replicaSet=rs0&directConnection=true'
+npx prisma db push --skip-generate && npx prisma db seed
+unset DATABASE_URL
+```
+
 ## 2. Module map
 
 ```
@@ -58,6 +70,7 @@ src/
 ├── products/        catalog products (Cloudinary photo upload)
 ├── orders/          order wizard, Nova Poshta waybill lifecycle, stock
 ├── expenses/        simple expense ledger
+├── scan-sheets/     Nova Poshta registries built from orders
 ├── crm/             read-only aggregated Orders view (own module, not bolted onto orders/)
 ├── dashboard/       read-only analytics (revenue/expenses/shipment-status breakdowns)
 ├── dictionaries/    read-only довідники (6 lookup collections)
@@ -223,7 +236,7 @@ document, with Nova Poshta waybill creation/update/deletion kept in sync.
 | Method & path | Throttle | Body/Query | Response |
 |---|---|---|---|
 | `POST /orders` | 20/min | `CreateOrderDto` | `OrderResponseDto` |
-| `GET /orders` | default | `?page&pageSize&dateFrom&dateTo&productTypeId&senderId&shipmentStatusId&search` | `ListOrdersResponseDto` |
+| `GET /orders` | default | `?page&pageSize&dateFrom&dateTo&productTypeId&senderId&shipmentStatusId&search&scanSheetRef` | `ListOrdersResponseDto` |
 | `GET /orders/:id` | default | — | `OrderResponseDto` |
 | `GET /orders/:id/label` | 20/min | — | Nova Poshta waybill label, 100x100mm sticker PDF (`Content-Type: application/pdf`, binary body) |
 | `PATCH /orders/:id` | 20/min | `UpdateOrderDto` (all fields optional) | `OrderResponseDto` |
@@ -354,6 +367,34 @@ change them after the waybill's one-shot creation). Sending them in
   waybill create/update/delete call (or its revert-on-failure/cleanup
   attempt) failed — needs manual follow-up in Nova Poshta, see the skill
   doc's checklist.
+
+## 6a. Scan sheets (`/scan-sheets`) — Nova Poshta registries
+
+Nova Poshta is the source of truth: registries are not stored in the database,
+only `Order.scanSheetRef` marks membership (returned on `OrderResponseDto`).
+All routes are authenticated and throttled at 20/min.
+
+| Route | Input | Output |
+|---|---|---|
+| `POST /scan-sheets` | `{orderIds}` | `{ref, number, addedOrderIds, failedOrderIds, errors}` |
+| `GET /scan-sheets?senderId=` | — | `[{ref, number, dateTime, count, printed}]` |
+| `GET /scan-sheets/:ref/print?senderId=` | — | `application/pdf` |
+| `DELETE /scan-sheets/:ref/documents` | `{senderId, orderIds}` | `{removedOrderIds, failedOrderIds, errors}` |
+| `DELETE /scan-sheets/:ref?senderId=` | — | 204 |
+
+- All orders in one registry need a waybill, the same sender and the same
+  sender address.
+- `scanSheetRef=<ref>` / `scanSheetRef=none` on `GET /orders` filters by
+  registry membership.
+- `POST` can succeed partially: always check `failedOrderIds`.
+- Printing can lock a registry on the Nova Poshta side: their cabinet refuses
+  adding and removing parcels once it is printed. Not verified for the API.
+  Request the PDF only when the registry is final.
+- Deleting or editing an order is not restricted by registry membership.
+- A registry deleted in the Nova Poshta cabinet has its marks cleared on the
+  next `GET /scan-sheets` of that sender. A single parcel removed in the
+  cabinet keeps its mark, so `POST /scan-sheets` rejects that order with 400
+  until the registry itself is deleted.
 
 ## 7. Expenses (`/expenses`)
 

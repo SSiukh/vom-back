@@ -201,6 +201,7 @@ model Order {
   deliveryDetails  DeliveryDetails @map("delivery_details")
   npWaybillNumber  String?         @unique @map("np_waybill_number")
   npWaybillRef     String?         @map("np_waybill_ref")
+  scanSheetRef     String?         @map("scan_sheet_ref")
   shipmentStatusId String?         @map("shipment_status") @db.ObjectId
   shipmentStatus   ShipmentStatus? @relation(fields: [shipmentStatusId], references: [id])
   isPacked         Boolean         @default(false) @map("is_packed")

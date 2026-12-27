@@ -449,7 +449,7 @@ export class OrdersService {
             }
           : { shipmentStatusId: query.shipmentStatusId }),
       }),
-      ...buildOrderSearchFilter(query.search),
+      ...this.combineAndFilters(query),
     };
 
     const [orders, total] = await Promise.all([
@@ -466,6 +466,26 @@ export class OrdersService {
       items: orders.map((order) => this.toResponseDto(order)),
       total,
     };
+  }
+
+  private combineAndFilters({ search, scanSheetRef }: ListOrdersQueryDto) {
+    const conditions: Prisma.OrderWhereInput[] = [
+      ...(buildOrderSearchFilter(search).AND ?? []),
+      ...(scanSheetRef
+        ? [
+            scanSheetRef === 'none'
+              ? {
+                  OR: [
+                    { scanSheetRef: null },
+                    { scanSheetRef: { isSet: false } },
+                  ],
+                }
+              : { scanSheetRef },
+          ]
+        : []),
+    ];
+
+    return conditions.length > 0 ? { AND: conditions } : {};
   }
 
   async findOne(id: string): Promise<OrderResponseDto> {
@@ -945,6 +965,7 @@ export class OrdersService {
       },
       npWaybillNumber: order.npWaybillNumber,
       npWaybillRef: order.npWaybillRef,
+      scanSheetRef: order.scanSheetRef,
       shipmentStatusId: order.shipmentStatusId,
       isPacked: order.isPacked,
       isOutOfStock: order.isOutOfStock,
