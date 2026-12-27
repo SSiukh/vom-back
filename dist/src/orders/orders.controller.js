@@ -49,6 +49,13 @@ let OrdersController = class OrdersController {
     syncStatus(id) {
         return this.ordersService.syncStatus(id);
     }
+    async getLabel(id) {
+        const buffer = await this.ordersService.getLabel(id);
+        return new common_1.StreamableFile(buffer, {
+            type: 'application/pdf',
+            disposition: `inline; filename="waybill-${id}.pdf"`,
+        });
+    }
     setStatusFlags(id, dto) {
         return this.ordersService.setStatusFlags(id, dto);
     }
@@ -123,6 +130,25 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", Promise)
 ], OrdersController.prototype, "syncStatus", null);
+__decorate([
+    (0, throttler_1.Throttle)({
+        default: {
+            limit: NOVA_POSHTA_CALL_THROTTLE_LIMIT,
+            ttl: NOVA_POSHTA_CALL_THROTTLE_TTL_MS,
+        },
+    }),
+    (0, common_1.Get)(':id/label'),
+    (0, common_1.Header)('Content-Type', 'application/pdf'),
+    (0, swagger_1.ApiProduces)('application/pdf'),
+    (0, swagger_1.ApiOkResponse)({
+        description: 'Nova Poshta waybill label (100x100mm sticker with the barcode and waybill number) as a PDF',
+        schema: { type: 'string', format: 'binary' },
+    }),
+    __param(0, (0, common_1.Param)('id', parse_object_id_pipe_1.ParseObjectIdPipe)),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", Promise)
+], OrdersController.prototype, "getLabel", null);
 __decorate([
     (0, common_1.Patch)(':id/status-flags'),
     __param(0, (0, common_1.Param)('id', parse_object_id_pipe_1.ParseObjectIdPipe)),

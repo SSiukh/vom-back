@@ -6,5 +6,6 @@ export declare class ListOrdersQueryDto {
     productTypeId?: string;
     senderId?: string;
     shipmentStatusId?: string;
+    scanSheetRef?: string;
     search?: string;
 }

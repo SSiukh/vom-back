@@ -1530,3 +1530,23 @@ dominate once foundations, Senders, and Products are in place.
       endpoints. Unit tests (`NovaPoshtaService`, `OrdersService`), e2e
       test (mocked `NovaPoshtaService`, as the rest of `orders.e2e-spec.ts`
       does), `API_REFERENCE.md` (both copies).
+
+## Scan sheets (Nova Poshta registries) from selected orders
+
+- [x] User: create a registry from selected orders of one sender, list a
+      sender's registries, download the registry PDF (its barcode is enough),
+      remove orders from a registry, delete a registry. Nova Poshta is the
+      source of truth (no new collection); `Order.scanSheetRef` marks
+      membership. Deleting or editing an order is NOT restricted. Never write
+      to or delete from the real database (reads only); e2e tests run against
+      a separate local MongoDB in Docker. Built: `src/scan-sheets/`
+      (5 routes under `/scan-sheets`), unit + e2e tests, docs. Not yet
+      verified against live Nova Poshta: insertDocuments, removeDocuments,
+      deleteScanSheet and the PDF URL (only getScanSheetList and the
+      "not found" answer of getScanSheet were checked, read-only).
+
+## scanSheetRef filter on GET /orders
+
+- [x] Frontend agent: `GET /orders?scanSheetRef=<ref>|none` for the registry
+      detail view and the selection screen. `none` must also match documents
+      without the field.

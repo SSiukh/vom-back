@@ -15,6 +15,7 @@ export declare class OrderResponseDto {
     deliveryDetails: DeliveryDetailsResponseDto;
     npWaybillNumber: string | null;
     npWaybillRef: string | null;
+    scanSheetRef: string | null;
     shipmentStatusId: string | null;
     isPacked: boolean;
     isOutOfStock: boolean;

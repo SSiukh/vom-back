@@ -11,6 +11,7 @@ import { ExpensesModule } from './expenses/expenses.module';
 import { CrmModule } from './crm/crm.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { AuthModule } from './auth/auth.module';
+import { ScanSheetsModule } from './scan-sheets/scan-sheets.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { AuthModule } from './auth/auth.module';
     CrmModule,
     DashboardModule,
     AuthModule,
+    ScanSheetsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

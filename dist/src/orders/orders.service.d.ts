@@ -17,9 +17,11 @@ export declare class OrdersService {
     create(dto: CreateOrderDto): Promise<OrderResponseDto>;
     update(id: string, dto: UpdateOrderDto): Promise<OrderResponseDto>;
     findAll(page: number, pageSize: number, query?: ListOrdersQueryDto): Promise<ListOrdersResponseDto>;
+    private combineAndFilters;
     findOne(id: string): Promise<OrderResponseDto>;
     remove(id: string): Promise<void>;
     syncStatus(id: string): Promise<OrderResponseDto>;
+    getLabel(id: string): Promise<Buffer>;
     syncAllStatuses(): Promise<BulkSyncStatusResponseDto>;
     setStatusFlags(id: string, dto: SetOrderStatusFlagsDto): Promise<OrderResponseDto>;
     private resolveItems;

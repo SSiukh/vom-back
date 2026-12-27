@@ -657,4 +657,160 @@ describe('NovaPoshtaService', () => {
       ).rejects.toThrow(BadGatewayException);
     });
   });
+
+  describe('scan sheets', () => {
+    let fetchSpy: jest.SpyInstance;
+    const scanSheets = new NovaPoshtaService();
+
+    function respond(data: unknown[], errors: string[] = []) {
+      fetchSpy.mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            success: errors.length === 0,
+            data,
+            errors,
+            warnings: [],
+          }),
+        ),
+      );
+    }
+
+    beforeEach(() => {
+      fetchSpy = jest.spyOn(global, 'fetch');
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+    });
+
+    it('returns the accepted documents and per-document errors', async () => {
+      respond([
+        {
+          Ref: 'sheet',
+          Number: '105-1',
+          Data: {
+            Success: [{ Ref: 'a' }],
+            Errors: [{ Number: '204', Error: 'rejected' }],
+          },
+        },
+      ]);
+
+      await expect(
+        scanSheets.createScanSheet('key', ['a', 'b']),
+      ).resolves.toEqual({
+        ref: 'sheet',
+        number: '105-1',
+        addedDocumentRefs: ['a'],
+        errors: ['204: rejected'],
+      });
+    });
+
+    it('treats every document as added when there are no details', async () => {
+      respond([{ Ref: 'sheet', Number: '1' }]);
+
+      await expect(
+        scanSheets.createScanSheet('key', ['a']),
+      ).resolves.toMatchObject({ addedDocumentRefs: ['a'] });
+    });
+
+    it('does not assume success when there is only a warning', async () => {
+      respond([{ Ref: 'sheet', Number: '1', Warnings: ['skipped'] }]);
+
+      await expect(
+        scanSheets.createScanSheet('key', ['a']),
+      ).resolves.toMatchObject({
+        addedDocumentRefs: [],
+        errors: ['skipped'],
+      });
+    });
+
+    it.each([
+      [[]],
+      [[{ Ref: '', Number: '', Errors: ['refused'] }]],
+      [[{ Ref: '', Number: '' }]],
+    ])('rejects when no scan sheet is created: %j', async (data) => {
+      respond(data);
+
+      await expect(scanSheets.createScanSheet('key', ['a'])).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('maps the list', async () => {
+      respond([
+        { Ref: 'r', Number: 'n', DateTime: 'd', Count: '2', Printed: '1' },
+        { Ref: 'r2', Number: 'n2', DateTime: 'd2', Printed: '0' },
+      ]);
+
+      await expect(scanSheets.getScanSheets('key')).resolves.toEqual([
+        { ref: 'r', number: 'n', dateTime: 'd', count: 2, printed: true },
+        { ref: 'r2', number: 'n2', dateTime: 'd2', count: 0, printed: false },
+      ]);
+    });
+
+    it('tells a missing scan sheet apart from other failures', async () => {
+      respond([{}]);
+      await expect(scanSheets.scanSheetExists('key', 'r', 'c')).resolves.toBe(
+        true,
+      );
+
+      respond([], ['ScanSheet not found']);
+      await expect(scanSheets.scanSheetExists('key', 'r', 'c')).resolves.toBe(
+        false,
+      );
+
+      respond([], ['API key expired']);
+      await expect(scanSheets.scanSheetExists('key', 'r', 'c')).rejects.toThrow(
+        'API key expired',
+      );
+    });
+
+    it('returns removed documents and errors', async () => {
+      respond([
+        { DocumentRefs: { Success: [{ Ref: 'a' }], Errors: ['refused'] } },
+      ]);
+      await expect(
+        scanSheets.removeScanSheetDocuments('key', 'r', ['a', 'b']),
+      ).resolves.toEqual({
+        removedDocumentRefs: ['a'],
+        errors: ['refused'],
+      });
+
+      respond([]);
+      await expect(
+        scanSheets.removeScanSheetDocuments('key', 'r', ['a']),
+      ).resolves.toEqual({ removedDocumentRefs: [], errors: [] });
+    });
+
+    it('fails a deletion that reports a per-item error', async () => {
+      respond([{ Ref: 'r' }]);
+      await expect(
+        scanSheets.deleteScanSheet('key', 'r'),
+      ).resolves.toBeUndefined();
+
+      respond([{ Ref: 'r', Error: 'ScanSheet is invalid' }]);
+      await expect(scanSheets.deleteScanSheet('key', 'r')).rejects.toThrow(
+        'ScanSheet is invalid',
+      );
+    });
+
+    it('downloads the PDF and rejects anything else', async () => {
+      fetchSpy.mockResolvedValue(
+        new Response('pdf', {
+          headers: { 'content-type': 'application/pdf' },
+        }),
+      );
+      await expect(scanSheets.getScanSheetPdf('key', 'r')).resolves.toEqual(
+        Buffer.from('pdf'),
+      );
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://my.novaposhta.ua/scanSheet/printScanSheet/refs[]/r/type/pdf/apiKey/key',
+      );
+
+      fetchSpy.mockResolvedValue(new Response('<html></html>'));
+      await expect(scanSheets.getScanSheetPdf('key', 'r')).rejects.toThrow(
+        'did not return a PDF for this scan sheet',
+      );
+    });
+  });
 });
